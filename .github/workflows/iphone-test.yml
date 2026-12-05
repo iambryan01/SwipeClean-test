@@ -1,0 +1,38 @@
+name: Build SwipeClean for iPhone
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project
+        run: unzip -q SwipeClean-iPhone-bez-Xcode.zip
+      - name: Test review and undo logic
+        run: swift test --package-path SwipeClean-Cloud/Core
+      - name: Build unsigned iPhone app
+        working-directory: SwipeClean-Cloud
+        run: |
+          xcodebuild -project SwipeClean.xcodeproj -scheme SwipeClean \
+            -configuration Debug -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/SwipeCleanDerived" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/SwipeCleanPackage/Payload"
+          APP="$RUNNER_TEMP/SwipeCleanDerived/Build/Products/Debug-iphoneos/SwipeClean.app"
+          test -x "$APP/SwipeClean"
+          ditto "$APP" "$RUNNER_TEMP/SwipeCleanPackage/Payload/SwipeClean.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/SwipeCleanPackage/Payload" "$RUNNER_TEMP/SwipeClean-unsigned.ipa"
+          unzip -t "$RUNNER_TEMP/SwipeClean-unsigned.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SwipeClean-iPhone-test
+          path: ${{ runner.temp }}/SwipeClean-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
